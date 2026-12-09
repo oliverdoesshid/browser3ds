@@ -1,0 +1,8 @@
+build/
+*.o
+*.d
+*.elf
+*.3dsx
+*.smdh
+*.map
+*.lst

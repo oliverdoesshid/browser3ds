@@ -1,0 +1,170 @@
+# Browser 3DS
+
+A small web browser for the Nintendo 3DS. It downloads pages over HTTP and
+HTTPS, then shows the text and the links. It is a text browser, in the style of
+Lynx, not a full web engine.
+
+## What it does
+
+* Opens any http or https address. Plain http works even when the
+  certificate file is missing; https needs it.
+* Follows redirects and relative links.
+* Follows links that jump inside a page (`#section`). The browser scrolls
+  to the matching line and does not download the page again.
+* Keeps a back and forward history.
+* Shows the page text, wrapped to the 3DS screen.
+* Reads UTF-8 pages and converts Latin-1 and Windows-1252 pages to UTF-8.
+* Collects the links and lets you walk through them and open them.
+* Collects GET search forms, so the site search works from the console.
+* Has a search box (words go to DuckDuckGo Lite).
+* Uses the search box of a page. Touch SEARCH, type the words, and the
+  browser sends them to the page form. This works with GET forms, which
+  most site search boxes use.
+* Touch buttons on the bottom screen.
+* Checks the TLS certificate of secure sites. It does not accept a broken
+  certificate.
+
+## What it cannot do
+
+This part is important, so it is plain: **no browser that you write from
+scratch on the 3DS can show every website.** The 3DS has a 268 MHz ARM11 CPU
+and 128 MB of RAM. This browser therefore has hard limits:
+
+* It does not run JavaScript. Pages that build their text with JavaScript
+  (YouTube, Gmail, X, most shops) show very little or nothing.
+* It shows no images, video, sound, CSS layout, cookies or logins.
+* Forms work only when they use GET (a plain address query) and hold a text
+  field. Forms that use POST, forms with a password field, checkboxes and
+  buttons are not used. The browser keeps one form per page. It prefers a
+  field declared as `type="search"`, then a field named like a query
+  (`q`, `search`), then the first form.
+* Old TLS only. The 3DS TLS library speaks TLS 1.2 at best, so a site that
+  accepts only TLS 1.3 does not answer.
+* Long pages are cut at 768 KB, 4000 lines and 300 links. A link with an
+  address longer than 511 characters is shown as plain text, not as a link.
+* A `#section` link works only when the page marks the section with an
+  `id` or a `name`. The browser keeps up to 300 sections, with names up to
+  95 characters. When a section link finds no target and the page was cut,
+  the browser says so.
+* It is slow on heavy pages (several seconds).
+
+Text-first sites work well: Wikipedia (mobile), Hacker News, Gutenberg,
+documentation sites, blogs, forums, government and news text pages.
+
+## Build
+
+1. Install devkitPro for your system (https://devkitpro.org/wiki/Getting_Started).
+   You need devkitARM and libctru.
+2. Install the extra libraries and this project's dependencies:
+
+   ```
+   pacman -S 3ds-dev 3ds-curl 3ds-mbedtls
+   ```
+
+3. Build, in the project folder:
+
+   * Windows: double-click `build.cmd`, or type `.\build.cmd` in a
+     terminal in this folder. The window waits for a key when you
+     double-click it.
+   * devkitPro MSYS2 shell: run `bash build.sh`.
+
+   Both scripts set up the paths and run `make`. You get
+   `browser3ds.3dsx` in the same folder.
+
+`build.cmd` uses `%DEVKITPRO%\msys2` when `DEVKITPRO` is set. Else it looks
+for the portable MSYS2 at `%LOCALAPPDATA%\Freebuff\3ds-sdk\msys64`, then for
+`C:\devkitPro\msys2`. If it finds none, it prints the command to use in the
+devkitPro shell.
+
+The project folder must have no spaces in its path. The toolchain fails on
+such a path.
+
+If you get "Please set DEVKITARM in your environment", use one of the two
+scripts. They export `DEVKITPRO` and `DEVKITARM` for you.
+
+HTTPS gets its random data from the console's `ssl:C` service. `net_init()`
+opens it with `sslcInit(0)`. If you remove that call, HTTPS pages still load,
+but the secure connection uses weak random data.
+
+## Install on the console
+
+1. Copy `browser3ds.3dsx` to the folder `/3ds/` on the SD card.
+2. Make the folder `sd:/config/ssl/` and copy `data/cacert.pem` into it as
+   `sd:/config/ssl/cacert.pem`.
+
+   The certificate bundle is required. Without it every HTTPS site fails with
+   a certificate error. The bundle in `data/` comes from curl.se and holds the
+   public root certificates.
+
+3. Start the Homebrew Launcher and pick **Browser 3DS**.
+
+## Tested in an emulator
+
+The app builds with devkitARM 16.1.0 from devkitPro, and it runs in Azahar
+2127.1. Azahar is the emulator that continues Citra, which is no longer
+maintained.
+
+To repeat the test:
+
+1. Start Azahar with the file: `azahar browser3ds.3dsx`
+2. The emulator SD card is the folder `user/sdmc/` next to `azahar.exe`.
+   Put the certificate bundle in `user/sdmc/config/ssl/cacert.pem`.
+3. Azahar has no system font file, so it uses its own replacement font.
+   Text shows, but digits and the hyphen look loose.
+
+Checked on 9 December 2026: the start page shows with its link list, the
+first link opens example.com over HTTPS, and the Wikipedia page loads
+(3959 lines, 300 links, its search box is found) and scrolls. A section
+link whose target is there jumps to it; a section link whose target is
+below the cut says that the page was cut. The keyboard, the touch screen
+and the form send were not tried, and nothing has been tried on a real 3DS.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| D-pad up / down | Scroll one line |
+| D-pad left / right | Pick the previous / next link |
+| L / R | Pick the previous / next link |
+| A | Open the picked link |
+| B | Back |
+| B (while a page loads) | Stop the download |
+| Y | Forward |
+| X | Reload |
+| ZL / ZR | Page up / page down |
+| START | Type an address or search words |
+| SELECT | Quit |
+| Touch | Buttons on the bottom screen |
+| Touch SEARCH | Fill the search box of the page and send it |
+
+On the start page, press START and type `example.com`, or type words to search.
+
+On a site that has a search box, the bottom screen says "Search box ready".
+Touch SEARCH, type the words, then touch Search in the keyboard. The browser
+opens the result page, and Back returns to the page you were on.
+
+## Files
+
+```
+Makefile              build file for devkitPro
+source/main.c         screens, input, history, app state
+source/html.c/.h      HTML to text, links, search forms, line wrapping
+source/text.c/.h      UTF-8, HTML entities, Latin-1 to UTF-8
+source/url.c/.h       URL resolve, normalize, percent encoding
+source/net.c/.h       libcurl download, TLS check, SOC setup
+data/cacert.pem       root certificates, copy to the SD card
+```
+
+`html.c` holds two stages, HTML to text and text to lines. `text.c` and
+`url.c` each hold one job.
+
+## Design notes
+
+* `html.c`, `text.c` and `url.c` have no 3DS dependency. They build on a PC with
+  any C compiler, so the page parser can be tested without the console.
+* Links store the byte range of their own text. The wrapper records the pixel
+  box while it builds each line, in one pass over the text.
+* Character widths are measured once at start-up with citro2d, then used for
+  the line wrapping, so the text fills the 400 pixel screen.
+* The page text is scanned for `<a href>` before layout, so each link keeps its
+  pixel box and the picked link is highlighted across wrapped lines.
