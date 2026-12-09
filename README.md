@@ -72,9 +72,9 @@ documentation sites, blogs, forums, government and news text pages.
    `browser3ds.3dsx` in the same folder.
 
 `build.cmd` uses `%DEVKITPRO%\msys2` when `DEVKITPRO` is set. Else it looks
-for the portable MSYS2 at `%LOCALAPPDATA%\Freebuff\3ds-sdk\msys64`, then for
-`C:\devkitPro\msys2`. If it finds none, it prints the command to use in the
-devkitPro shell.
+for a portable MSYS2 in `%LOCALAPPDATA%\Freebuff\3ds-sdk\msys64` (the one this
+project was built with), then for `C:\devkitPro\msys2`. If it finds none, it
+prints the command to use in the devkitPro shell.
 
 The project folder must have no spaces in its path. The toolchain fails on
 such a path.

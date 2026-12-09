@@ -18,7 +18,7 @@ INCLUDES    := source
 
 APP_TITLE       := Browser 3DS
 APP_DESCRIPTION := Small text web browser
-APP_AUTHOR      := you
+APP_AUTHOR      := oliverdoesshid
 
 ARCH    := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
