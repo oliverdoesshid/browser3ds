@@ -1,5 +1,8 @@
 from PIL import Image, ImageDraw, ImageFont
+import os
 import random
+
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 W, H = 256, 128
 img = Image.new("RGB", (W, H), (18, 18, 24))

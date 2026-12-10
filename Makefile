@@ -60,9 +60,8 @@ $(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh
 	3dsxtool $< $@ --smdh=$(TARGET).smdh
 	@echo built ... $(notdir $@)
 
-# Banner art for the Home Menu tile. It needs bannertool on the PATH:
-# https://github.com/diasurgical/bannertool/releases (put bannertool.exe in
-# the same tools/bin folder as makerom). Without bannertool the .cia builds
+# Banner art for the Home Menu tile. It needs bannertool on the PATH
+# (see README for where to get it). Without bannertool the .cia builds
 # with no banner. The cia is unsigned, so the console needs a signature
 # patch (Luma3DS) to install it.
 BANNERTOOL := $(shell command -v bannertool 2>/dev/null)
