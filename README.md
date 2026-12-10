@@ -36,6 +36,9 @@ Screens from the Azahar emulator.
   (`[media]` for a bare `<source>` or `<embed>`).
   Opening one saves it to `sdmc:/3ds/browser3ds/media/` (up to 200 MB).
   Typing the address of a media file saves it the same way.
+* Blocks ad and tracker servers, like uBlock Origin Lite. Type
+  `about:adblock` for the settings: Off, Basic, or Complete.
+  Complete also cuts tracking tags (`utm_*`, `fbclid`, ...) from links.
 * Collects GET search forms, so the site search works from the console.
 * Has a search box (words go to DuckDuckGo Lite).
 * Uses the search box of a page. Touch SEARCH, type the words, and the
@@ -225,6 +228,7 @@ opens the result page, and Back returns to the page you were on.
 Makefile              build file for devkitPro
 source/main.c         screens, input, history, app state
 source/html.c/.h      HTML to text, links, search forms, line wrapping
+source/block.c/.h      adblocker: blocked servers, tracking tags, settings
 source/text.c/.h      UTF-8, HTML entities, Latin-1 to UTF-8
 source/url.c/.h       URL resolve, normalize, percent encoding
 source/net.c/.h       libcurl download, TLS check, SOC setup

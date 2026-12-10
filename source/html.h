@@ -59,6 +59,7 @@ typedef struct {
 	HtmlForm form;    /* valid when hasForm is set */
 	int hasForm;
 	int truncated;    /* 1 when text, links or section targets were dropped */
+	int blockedCount; /* links dropped by the adblocker */
 } HtmlDoc;
 
 /* Tell the line wrapper how wide a line may be (pixels). */
@@ -66,6 +67,9 @@ void html_set_metrics(float maxWidth);
 
 /* Tell the line wrapper the advance width of one ASCII character. */
 void html_set_char_width(unsigned char ch, float width);
+
+/* Which adblock mode the parser uses (0-2, see block.h). */
+void html_set_block(int mode);
 
 /* Convert HTML to a laid out HtmlDoc. Returns 0 on success. */
 int html_parse(const char *html, const char *baseUrl, HtmlDoc *doc);

@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "html.h"
+#include "block.h"
 #include "net.h"
 #include "text.h"
 #include "url.h"
@@ -49,6 +50,9 @@
 /* Where saved video and audio files go, and how big one may be. */
 #define MEDIA_DIR       "sdmc:/3ds/browser3ds/media"
 #define MEDIA_MAX_BYTES ((size_t)200 * 1024 * 1024)
+
+/* The saved adblock mode (0-2, see block.h). */
+#define SETTINGS_PATH   "sdmc:/3ds/browser3ds/settings.txt"
 
 #define C_BG      C2D_Color32(16, 16, 20, 255)
 #define C_BG2     C2D_Color32(24, 24, 30, 255)
@@ -120,6 +124,7 @@ static const char *HOME_HTML =
 	/* an external sample file, so the media download can be tried out */
 	"<li><a href=\"https://www.w3schools.com/html/mov_bbb.mp4\">Sample video</a> "
 	"(saves a small MP4 file)</li>"
+	"<li><a href=\"about:adblock\">Adblock settings</a> (blocks ads and trackers)</li>"
 	"</ul>"
 	"<p>This browser shows text and links only. Pages that need JavaScript "
 	"to build their content stay largely empty.</p>";
@@ -137,6 +142,11 @@ static int gPageCut = 0; /* the download or the layout dropped something */
 static int gScroll = 0;
 static int gSel = -1;
 static int gQuit = 0;
+static int gAdMode = BLOCK_BASIC;
+static int gAdAllowOnce = 0; /* "open it anyway" skips the block check once */
+
+static const char modePrefix[] = "about:adblock?mode=";
+static const char allowPrefix[] = "about:adblock-allow?url=";
 
 static char *gHist[HISTORY_MAX];
 static int gHistLen = 0;
@@ -474,9 +484,10 @@ static void draw_bottom(void)
 			  SMALL_SCALE, enabled ? C_TEXT : C_DIM);
 	}
 
-	snprintf(tmp, sizeof(tmp), "Line %d of %d    Links %d%s",
+	snprintf(tmp, sizeof(tmp), "Line %d of %d    Links %d%s%s",
 		 gDoc.lineCount ? gScroll + 1 : 0, gDoc.lineCount, gDoc.linkCount,
-		 gDoc.hasForm ? "    Search box" : "");
+		 gDoc.hasForm ? "    Search box" : "",
+		 gDoc.blockedCount > 0 ? "    Blocked: on" : "");
 	draw_text(tmp, 8.0f, 158.0f, SMALL_SCALE, C_DIM);
 	draw_text("A open   B back   START address", 8.0f, 176.0f, SMALL_SCALE, C_DIM);
 	draw_text("L / R pick link   SEARCH: page search", 8.0f, 192.0f, SMALL_SCALE, C_DIM);
@@ -495,7 +506,121 @@ static void draw_frame(void)
 /* navigation                                                          */
 /* ------------------------------------------------------------------ */
 
+/* Percent-encode a URL so it can ride inside an about: link. */
+static void url_encode_component(const char *s, char *out, size_t outSize)
+{
+	static const char hex[] = "0123456789ABCDEF";
+	size_t o = 0;
+
+	if (!out || outSize == 0)
+		return;
+	out[0] = 0;
+	for (; s && *s && o + 4 < outSize; s++) {
+		unsigned char c = (unsigned char)*s;
+		if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
+			out[o++] = (char)c;
+		else {
+			out[o++] = '%';
+			out[o++] = hex[(c >> 4) & 0xF];
+			out[o++] = hex[c & 0xF];
+		}
+	}
+}
+
+static int url_decode_component(const char *s, char *out, size_t outSize)
+{
+	size_t o = 0;
+
+	if (!out || outSize == 0)
+		return 0;
+	out[0] = 0;
+	while (s && *s && o + 1 < outSize) {
+		if (*s == '%' && isxdigit((unsigned char)s[1]) &&
+		    isxdigit((unsigned char)s[2])) {
+			char hx[3] = { s[1], s[2], 0 };
+			out[o++] = (char)strtol(hx, NULL, 16);
+			s += 3;
+		} else {
+			out[o++] = *s++;
+		}
+	}
+	out[o] = 0;
+	return o > 0;
+}
+
+static void show_adblock_settings(void)
+{
+	char html[1600];
+	const char *modeName =
+		gAdMode == BLOCK_OFF ? "Off" : gAdMode == BLOCK_COMPLETE ? "Complete" : "Basic";
+
+	snprintf(html, sizeof(html),
+		 "<title>Adblock settings</title><h3>Adblock</h3>"
+		 "<p>Blocks ad and tracker addresses before they load. "
+		 "Basic blocks ad servers. Complete also cuts tracking tags "
+		 "from links.</p>"
+		 "<p>Mode: %s</p>"
+		 "<ul>"
+		 "<li><a href=\"about:adblock?mode=0\">Off</a></li>"
+		 "<li><a href=\"about:adblock?mode=1\">Basic</a></li>"
+		 "<li><a href=\"about:adblock?mode=2\">Complete</a></li>"
+		 "</ul>"
+		 "<p>Blocked on the open page: %d</p>",
+		 modeName, gDoc.blockedCount);
+	set_page_from_html(html, "about:adblock", "Adblock settings",
+			   "Adblock settings.");
+}
+
+static void show_blocked(const char *url)
+{
+	char html[1400];
+	char enc[1024];
+
+	url_encode_component(url, enc, sizeof(enc));
+	snprintf(html, sizeof(html),
+		 "<h3>Blocked</h3><p>Adblock stopped this address:</p><p>%s</p>"
+		 "<p><a href=\"about:adblock-allow?url=%s\">Open it anyway</a></p>"
+		 "<p><a href=\"about:adblock\">Adblock settings</a></p>",
+		 url, enc);
+	snprintf(gUrl, sizeof(gUrl), "%s", url);
+	set_page_from_html(html, "about:adblock", "Blocked", "Blocked by adblock.");
+}
+
+/* Settings pages and their buttons. Returns 1 when it showed one. */
 static void navigate(const char *url, int addHistory);
+
+static int handle_about(const char *url)
+{
+	if (strcmp(url, "about:start") == 0 || strcmp(url, "about:home") == 0 ||
+	    strcmp(url, "about:blank") == 0) {
+		show_home();
+		return 1;
+	}
+	if (strcmp(url, "about:adblock") == 0) {
+		show_adblock_settings();
+		return 1;
+	}
+	if (strncmp(url, modePrefix, sizeof(modePrefix) - 1) == 0) {
+		int m = atoi(url + sizeof(modePrefix) - 1);
+		if (m < BLOCK_OFF || m > BLOCK_COMPLETE)
+			m = BLOCK_BASIC;
+		gAdMode = m;
+		html_set_block(m);
+		block_save(SETTINGS_PATH, m);
+		show_adblock_settings();
+		return 1;
+	}
+	if (strncmp(url, allowPrefix, sizeof(allowPrefix) - 1) == 0) {
+		char target[512];
+		if (url_decode_component(url + sizeof(allowPrefix) - 1,
+				       target, sizeof(target))) {
+			gAdAllowOnce = 1;
+			navigate(target, 1);
+		}
+		return 1;
+	}
+	return 0;
+}
 
 static void scroll_by(int lines)
 {
@@ -656,6 +781,8 @@ static void load_input(const char *raw)
 
 	if (strstr(raw, "://")) {
 		isUrl = 1;
+	} else if (strncmp(raw, "about:", 6) == 0) {
+		isUrl = 1;
 	} else {
 		int dots = 0;
 		int spaces = 0;
@@ -670,7 +797,7 @@ static void load_input(const char *raw)
 	}
 
 	if (isUrl) {
-		if (strstr(raw, "://"))
+		if (strstr(raw, "://") || strncmp(raw, "about:", 6) == 0)
 			snprintf(url, sizeof(url), "%s", raw);
 		else
 			snprintf(url, sizeof(url), "https://%s", raw);
@@ -750,15 +877,35 @@ static void navigate(const char *url, int addHistory)
 	char html[1400];
 	char wantFrag[128];
 	int hasFrag;
+	char finalUrl[768];
 
 	if (!url || !url[0])
 		return;
+
+	/* Order: settings pages, blocked hosts, media downloads, tracking
+	 * tags, then the page fetch. */
+	if (handle_about(url))
+		return;
+	if (block_url_blocked(url, gAdMode)) {
+		if (gAdAllowOnce) {
+			gAdAllowOnce = 0;
+		} else {
+			show_blocked(url);
+			return;
+		}
+	}
 
 	/* a video or audio file saves to the SD card instead of opening */
 	if (url_is_media(url)) {
 		download_link(url);
 		return;
 	}
+
+	/* Complete mode cuts tracking tags before the page loads */
+	snprintf(finalUrl, sizeof(finalUrl), "%s", url);
+	if (gAdMode == BLOCK_COMPLETE)
+		block_clean_url(finalUrl, finalUrl, sizeof(finalUrl));
+	url = finalUrl;
 
 	hasFrag = url_fragment(url, wantFrag, sizeof(wantFrag));
 
@@ -992,6 +1139,9 @@ int main(int argc, char **argv)
 	init_metrics();
 
 	netError = net_init();
+	gAdMode = BLOCK_BASIC;
+	block_load(SETTINGS_PATH, &gAdMode);
+	html_set_block(gAdMode);
 	if (netError != 0) {
 		show_message("No network",
 			     "The console could not start the network.\n"

@@ -267,6 +267,11 @@ int url_resolve(const char *base, const char *href, char *out, size_t outSize)
 		snprintf(tmp, sizeof(tmp), "%s", href);
 		return finish_url(tmp, out, outSize);
 	}
+	/* settings pages link to each other */
+	if (text_starts_ci(href, "about:") && text_starts_ci(base, "about:")) {
+		snprintf(tmp, sizeof(tmp), "%s", href);
+		return finish_url(tmp, out, outSize);
+	}
 	if (text_starts_ci(href, "javascript:") || text_starts_ci(href, "mailto:") ||
 	    text_starts_ci(href, "data:") || text_starts_ci(href, "tel:") ||
 	    text_starts_ci(href, "ftp:") || text_starts_ci(href, "about:") ||

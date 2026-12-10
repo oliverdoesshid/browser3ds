@@ -12,6 +12,8 @@
  */
 #include "html.h"
 
+#include "block.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +28,13 @@
 
 static float sCharW[128];
 static float sMaxW = 378.0f;
+static int sBlockMode = 0;
+
+void html_set_block(int mode)
+{
+	if (mode >= 0 && mode <= 2)
+		sBlockMode = mode;
+}
 
 /* ------------------------------------------------------------------ */
 /* metrics                                                             */
@@ -198,6 +207,10 @@ static void link_open(Ctx *c, const char *href, int media)
 		return;
 	if (!url_resolve(c->base, href, url, sizeof(url)))
 		return;
+	if (block_url_blocked(url, sBlockMode)) {
+		c->doc->blockedCount++;
+		return;
+	}
 
 	L = &c->doc->links[c->doc->linkCount];
 	memset(L, 0, sizeof(*L));
