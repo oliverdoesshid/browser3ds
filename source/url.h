@@ -15,7 +15,14 @@ int url_resolve(const char *base, const char *href, char *out, size_t outSize);
 int url_without_fragment(const char *url, char *out, size_t outSize);
 
 /* Copy the "#section" part of url, percent decoded.
- * Returns 0 when url has no '#'. */
+ * Returns 0 when url has no '#'.*/
 int url_fragment(const char *url, char *out, size_t outSize);
+
+/* 1 when url points at a video or audio file (by its extension). */
+int url_is_media(const char *url);
+
+/* A safe file name for saving url: the last path part, cut at '?' and '#',
+ * with unsafe characters as '_'. Falls back to "download" or "file". */
+void url_media_filename(const char *url, char *out, size_t outSize);
 
 #endif

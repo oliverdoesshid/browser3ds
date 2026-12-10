@@ -46,6 +46,10 @@
 #define HISTORY_MAX   32
 #define STATUS_MAX    512
 
+/* Where saved video and audio files go, and how big one may be. */
+#define MEDIA_DIR       "sdmc:/3ds/browser3ds/media"
+#define MEDIA_MAX_BYTES ((size_t)200 * 1024 * 1024)
+
 #define C_BG      C2D_Color32(16, 16, 20, 255)
 #define C_BG2     C2D_Color32(24, 24, 30, 255)
 #define C_BAR     C2D_Color32(40, 40, 52, 255)
@@ -100,7 +104,8 @@ static const char *HOME_HTML =
 	"<h3>Browser 3DS</h3>"
 	"<p>Press START to type an address or some search words.</p>"
 	"<p>D-pad up and down scrolls the page. Left and right pick a link. "
-	"A opens the link. B goes back.</p>"
+	"A opens the link. A video or music link saves the file to the SD card. "
+	"B goes back.</p>"
 	"<p>If a page has a search box, touch SEARCH, type the words, then "
 	"touch Search in the keyboard.</p>"
 	"<h3>Try these</h3>"
@@ -112,6 +117,9 @@ static const char *HOME_HTML =
 	"<li><a href=\"https://lite.cnn.com/\">CNN Lite</a></li>"
 	"<li><a href=\"https://gbatemp.net/\">GBAtemp</a> (homebrew forum)</li>"
 	"<li><a href=\"https://www.gutenberg.org/\">Project Gutenberg</a></li>"
+	/* an external sample file, so the media download can be tried out */
+	"<li><a href=\"https://www.w3schools.com/html/mov_bbb.mp4\">Sample video</a> "
+	"(saves a small MP4 file)</li>"
 	"</ul>"
 	"<p>This browser shows text and links only. Pages that need JavaScript "
 	"to build their content stay largely empty.</p>";
@@ -260,14 +268,9 @@ static void ensure_link_visible(void)
 	clamp_scroll();
 }
 
-/* Replace the page on screen. This is the only place that swaps the document. */
-static void set_page_from_html(const char *html, const char *baseUrl,
-			       const char *fallbackTitle, const char *status)
+/* Title, status and scroll for a document that is ready. */
+static void page_ready(const char *fallbackTitle, const char *status)
 {
-	html_free(&gDoc);
-	gPageCut = 0;
-	html_parse(html ? html : "", (baseUrl && baseUrl[0]) ? baseUrl : "about:blank", &gDoc);
-
 	if (gDoc.title && gDoc.title[0])
 		snprintf(gTitle, sizeof(gTitle), "%s", gDoc.title);
 	else
@@ -278,6 +281,33 @@ static void set_page_from_html(const char *html, const char *baseUrl,
 	set_status(status ? status : "");
 	gScroll = 0;
 	gSel = -1;
+}
+
+/* Replace the page on screen. This is the only place that swaps the document. */
+static void set_page_from_html(const char *html, const char *baseUrl,
+			       const char *fallbackTitle, const char *status)
+{
+	html_free(&gDoc);
+	gPageCut = 0;
+	html_parse(html ? html : "", (baseUrl && baseUrl[0]) ? baseUrl : "about:blank", &gDoc);
+	page_ready(fallbackTitle, status);
+}
+
+/* A page that was downloaded to the SD card. The file is read in parts, so
+ * a large page needs no large block of memory. */
+static void set_page_from_file(const char *path, const char *baseUrl,
+			       const char *contentType, const char *fallbackTitle,
+			       const char *status)
+{
+	const char *base = (baseUrl && baseUrl[0]) ? baseUrl : "about:blank";
+
+	html_free(&gDoc);
+	gPageCut = 0;
+	if (html_parse_file(path, base, contentType, &gDoc) != 0) {
+		html_free(&gDoc); /* a half built document stays behind on failure */
+		html_parse("(empty page)", base, &gDoc);
+	}
+	page_ready(fallbackTitle, status);
 }
 
 static void show_message(const char *title, const char *body)
@@ -543,9 +573,40 @@ static int jump_in_page(const char *url)
 	return 1;
 }
 
+static void download_link(const char *url)
+{
+	NetResult res;
+	char path[160];
+	char name[96];
+	char html[1400];
+
+	url_media_filename(url, name, sizeof(name));
+	snprintf(path, sizeof(path), "%s/%s", MEDIA_DIR, name);
+
+	/* the loading screen shows the address and answers to B */
+	snprintf(gUrl, sizeof(gUrl), "%s", url);
+	set_status("Saving file ...");
+	draw_loading_screen();
+
+	if (net_download(url, path, MEDIA_MAX_BYTES, &res) == 0) {
+		snprintf(html, sizeof(html),
+			 "<h3>Saved</h3><p>%s</p><p>%lu bytes</p>"
+			 "<p>Find it in sdmc:/3ds/browser3ds/media/.</p>",
+			 name, (unsigned long)res.len);
+		set_page_from_html(html, "about:blank", "Saved", "File saved.");
+	} else {
+		snprintf(html, sizeof(html), "<h3>Can not save the file</h3><p>%s</p><p>%s</p>",
+			 res.error[0] ? res.error : "Unknown network error.", url);
+		set_page_from_html(html, "about:blank", "Not saved",
+				   "The file was not saved.");
+	}
+	net_result_free(&res);
+}
+
 static void open_selected(void)
 {
 	char url[512];
+	int media;
 
 	if (gDoc.linkCount == 0)
 		return;
@@ -554,9 +615,14 @@ static void open_selected(void)
 		return;
 	}
 	snprintf(url, sizeof(url), "%s", gDoc.links[gSel].url);
+	media = gDoc.links[gSel].media;
 	/* let the status line show the result, not the opened link */
 	gSel = -1;
-	if (!jump_in_page(url))
+	if (jump_in_page(url))
+		return;
+	if (media || url_is_media(url))
+		download_link(url);
+	else
 		navigate(url, 1);
 }
 
@@ -688,6 +754,12 @@ static void navigate(const char *url, int addHistory)
 	if (!url || !url[0])
 		return;
 
+	/* a video or audio file saves to the SD card instead of opening */
+	if (url_is_media(url)) {
+		download_link(url);
+		return;
+	}
+
 	hasFrag = url_fragment(url, wantFrag, sizeof(wantFrag));
 
 	/* url may already be gUrl (reload), so do not copy onto itself */
@@ -717,13 +789,9 @@ static void navigate(const char *url, int addHistory)
 			set_page_from_html(html, res.url[0] ? res.url : gUrl,
 					   "Unsupported file", "File type not supported.");
 		} else {
-			char *text;
-
 			if (res.url[0])
 				snprintf(gUrl, sizeof(gUrl), "%s", res.url);
-			text = text_to_utf8(res.data, res.len, res.contentType);
-			set_page_from_html(text ? text : "", gUrl, NULL, "Page loaded.");
-			free(text);
+			set_page_from_file(res.path, gUrl, res.contentType, NULL, "Page loaded.");
 			if (res.truncated)
 				gPageCut = 1;
 			if (gDoc.hasForm)
@@ -915,6 +983,10 @@ int main(int argc, char **argv)
 		gfxExit();
 		return 1;
 	}
+
+	/* New 3DS and New 2DS XL: run the faster CPU mode for this app. On the
+	 * older models the call does nothing. */
+	osSetSpeedupEnable(true);
 
 	memset(&gDoc, 0, sizeof(gDoc));
 	init_metrics();

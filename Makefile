@@ -36,9 +36,11 @@ SRC := $(wildcard $(SOURCES)/*.c)
 OBJ := $(patsubst $(SOURCES)/%.c,$(BUILD)/%.o,$(SRC))
 ICON := $(firstword $(wildcard icon.png) $(CTRULIB)/default_icon.png)
 
-.PHONY: all clean
+.PHONY: all clean cia
 
-all: $(TARGET).3dsx
+all: $(TARGET).3dsx $(TARGET).cia
+
+cia: $(TARGET).cia
 
 $(BUILD):
 	@mkdir -p $(BUILD)
@@ -58,5 +60,17 @@ $(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh
 	3dsxtool $< $@ --smdh=$(TARGET).smdh
 	@echo built ... $(notdir $@)
 
+# A .cia installs on the console like a game. It needs makerom on the PATH:
+# https://github.com/3DSGuy/Project_CTR/releases (put makerom in the same
+# tools/bin folder as 3dsxtool). The cia is unsigned, so the console needs a
+# signature patch (Luma3DS) to install it.
+$(TARGET).cia: $(TARGET).elf $(TARGET).smdh resources/cia.rsf
+	@if command -v makerom >/dev/null 2>&1; then \
+		makerom -f cia -o $@ -rsf resources/cia.rsf -target t -exefslogo \
+			-elf $(TARGET).elf -icon $(TARGET).smdh && echo built ... $(notdir $@); \
+	else \
+		echo "makerom not found: skipped $(notdir $@) (see README)"; \
+	fi
+
 clean:
-	@rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx $(TARGET).smdh $(TARGET).map
+	@rm -rf $(BUILD) $(TARGET).elf $(TARGET).3dsx $(TARGET).smdh $(TARGET).cia $(TARGET).map

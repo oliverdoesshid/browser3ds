@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build browser3ds.3dsx. Run it in the project folder: bash build.sh
+# Build browser3ds.3dsx and browser3ds.cia. Run it in the project folder: bash build.sh
 set -e
 cd "$(dirname "$0")"
 
@@ -18,4 +18,8 @@ if [ ! -f "$DEVKITARM/3ds_rules" ]; then
 fi
 
 make -j4
+if [ -f browser3ds.cia ]; then
+echo "Done: $(pwd)/browser3ds.cia"
+else
 echo "Done: $(pwd)/browser3ds.3dsx"
+fi

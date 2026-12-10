@@ -8,10 +8,10 @@
 
 #include <stddef.h>
 
-#define HTML_MAX_LINKS   300
-#define HTML_MAX_LINES   4000
+#define HTML_MAX_LINKS   4000
+#define HTML_MAX_LINES   40000
 #define HTML_MAX_FIELDS  16
-#define HTML_MAX_ANCHORS 300
+#define HTML_MAX_ANCHORS 4000
 #define HTML_NAME_MAX    96 /* longest section name we keep */
 
 typedef struct {
@@ -22,6 +22,7 @@ typedef struct {
 	size_t textStart; /* byte range of the link text in HtmlDoc.plain */
 	size_t textEnd;
 	char url[512];
+	int media;      /* 1 when the link is a video or audio file */
 } HtmlLink;
 
 typedef struct {
@@ -68,6 +69,11 @@ void html_set_char_width(unsigned char ch, float width);
 
 /* Convert HTML to a laid out HtmlDoc. Returns 0 on success. */
 int html_parse(const char *html, const char *baseUrl, HtmlDoc *doc);
+
+/* The same, for a page already on the SD card. The file is read in parts, so
+ * the page size does not grow the memory use. contentType picks the charset. */
+int html_parse_file(const char *path, const char *baseUrl, const char *contentType,
+		    HtmlDoc *doc);
 
 void html_free(HtmlDoc *doc);
 

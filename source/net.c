@@ -16,7 +16,10 @@
 #include <sys/stat.h>
 
 #define SOC_BUFFER_SIZE (1024 * 1024)
-#define MAX_BODY        (768 * 1024)
+#define MAX_PAGE        (24 * 1024 * 1024)
+#define PAGE_DIR        "sdmc:/3ds/browser3ds"
+#define PAGE_PATH       "sdmc:/3ds/browser3ds/page.html"
+#define MEDIA_DIR       "sdmc:/3ds/browser3ds/media"
 #define CA_PATH         "sdmc:/config/ssl/cacert.pem"
 
 static u32 *socBuffer = NULL;
@@ -64,28 +67,31 @@ static int progress_cb(void *userdata, curl_off_t dltotal, curl_off_t dlnow,
 }
 
 typedef struct {
-	char *data;
+	FILE *f;
 	size_t len;
+	size_t cap;
 	int overflow;
 } Sink;
 
+/* The body goes to a file on the SD card, so a big page costs no RAM. */
 static size_t write_cb(char *ptr, size_t size, size_t nmemb, void *userdata)
 {
 	Sink *sink = (Sink *)userdata;
 	size_t n = size * nmemb;
 
-	if (sink->len + n > MAX_BODY) {
-		n = MAX_BODY - sink->len;
+	if (sink->len >= sink->cap) {
 		sink->overflow = 1;
-	}
-	if (n > 0) {
-		char *p = (char *)realloc(sink->data, sink->len + n + 1);
-		if (!p)
-			return 0;
-		sink->data = p;
-		memcpy(sink->data + sink->len, ptr, n);
-		sink->len += n;
-		sink->data[sink->len] = 0;
+	} else {
+		if (sink->len + n > sink->cap) {
+			n = sink->cap - sink->len;
+			sink->overflow = 1;
+		}
+		if (n > 0) {
+			if (!sink->f || fwrite(ptr, 1, n, sink->f) != n)
+				sink->overflow = 1;
+			else
+				sink->len += n;
+		}
 	}
 	return size * nmemb;
 }
@@ -135,12 +141,21 @@ void net_result_free(NetResult *res)
 {
 	if (!res)
 		return;
-	free(res->data);
-	res->data = NULL;
+	/* the file stays on the card; the next page overwrites it */
+	res->path[0] = 0;
 	res->len = 0;
 }
 
-int net_fetch(const char *url, NetResult *res)
+/* The folders the app writes to on the SD card. */
+static void ensure_dirs(void)
+{
+	mkdir("sdmc:/3ds", 0777);
+	mkdir(PAGE_DIR, 0777);
+	mkdir(MEDIA_DIR, 0777);
+}
+
+static int fetch_into(const char *url, NetResult *res, const char *path,
+		      size_t maxBytes, const char *cutMsg)
 {
 	CURL *h;
 	CURLcode rc;
@@ -150,7 +165,7 @@ int net_fetch(const char *url, NetResult *res)
 	char *ctype = NULL;
 	struct stat st;
 
-	if (!res)
+	if (!res || !url || !path || maxBytes == 0)
 		return -1;
 	memset(res, 0, sizeof(*res));
 
@@ -168,11 +183,20 @@ int net_fetch(const char *url, NetResult *res)
 	}
 
 	memset(&sink, 0, sizeof(sink));
+	sink.cap = maxBytes;
 	errbuf[0] = 0;
+
+	sink.f = fopen(path, "wb");
+	if (!sink.f) {
+		snprintf(res->error, sizeof(res->error),
+			 "Can not write to the SD card.\n\nIs sdmc:/ set up?");
+		return -1;
+	}
 
 	h = curl_easy_init();
 	if (!h) {
 		snprintf(res->error, sizeof(res->error), "Out of memory.");
+		fclose(sink.f);
 		return -1;
 	}
 
@@ -184,7 +208,7 @@ int net_fetch(const char *url, NetResult *res)
 	curl_easy_setopt(h, CURLOPT_USERAGENT,
 			 "Mozilla/5.0 (Nintendo 3DS; Homebrew) Browser3DS/1.0");
 	curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT, 15L);
-	curl_easy_setopt(h, CURLOPT_TIMEOUT, 45L);
+	curl_easy_setopt(h, CURLOPT_TIMEOUT, 90L);
 	curl_easy_setopt(h, CURLOPT_ACCEPT_ENCODING, "");
 	curl_easy_setopt(h, CURLOPT_CAINFO, CA_PATH);
 	curl_easy_setopt(h, CURLOPT_SSL_VERIFYPEER, 1L);
@@ -207,7 +231,7 @@ int net_fetch(const char *url, NetResult *res)
 		else
 			snprintf(res->error, sizeof(res->error), "%s", msg);
 		curl_easy_cleanup(h);
-		free(sink.data);
+		fclose(sink.f);
 		return -1;
 	}
 
@@ -220,11 +244,52 @@ int net_fetch(const char *url, NetResult *res)
 		snprintf(res->contentType, sizeof(res->contentType), "%s", ctype);
 	curl_easy_cleanup(h);
 
-	res->data = sink.data;
+	fclose(sink.f);
+	snprintf(res->path, sizeof(res->path), "%s", path);
 	res->len = sink.len;
 	if (sink.overflow) {
 		res->truncated = 1;
-		snprintf(res->error, sizeof(res->error), "Page was cut at %d KB.", (int)(MAX_BODY / 1024));
+		snprintf(res->error, sizeof(res->error), "%s", cutMsg);
+	}
+	return 0;
+}
+
+int net_fetch(const char *url, NetResult *res)
+{
+	char cut[64];
+
+	ensure_dirs();
+	snprintf(cut, sizeof(cut), "Page was cut at %d MB.",
+		 (int)(MAX_PAGE / (1024 * 1024)));
+	return fetch_into(url, res, PAGE_PATH, MAX_PAGE, cut);
+}
+
+int net_download(const char *url, const char *path, size_t maxBytes, NetResult *res)
+{
+	int rc;
+	char cut[64];
+
+	if (!url || !path || !res || maxBytes == 0)
+		return -1;
+	ensure_dirs();
+	snprintf(cut, sizeof(cut), "The file is bigger than %d MB and was not saved.",
+		 (int)(maxBytes / (1024 * 1024)));
+	rc = fetch_into(url, res, path, maxBytes, cut);
+	if (rc != 0) {
+		remove(path); /* no half file stays behind */
+		return rc;
+	}
+	if (res->truncated) {
+		remove(path); /* a cut file is not a saved file */
+		return -1;
+	}
+	if (res->status <= 0 || res->status >= 400) {
+		if (res->status >= 400)
+			snprintf(res->error, sizeof(res->error), "Server error %ld.", res->status);
+		else
+			snprintf(res->error, sizeof(res->error), "No answer from the server.");
+		remove(path);
+		return -1;
 	}
 	return 0;
 }

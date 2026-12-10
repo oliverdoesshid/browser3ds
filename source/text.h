@@ -10,6 +10,14 @@
  * are converted, UTF-8 pages are copied unchanged. Free() the result. */
 char *text_to_utf8(const char *src, size_t len, const char *contentType);
 
+/* 1 when the page uses a single byte Western charset. contentType may be
+ * empty; then the head of the page is asked for a meta charset. */
+int text_page_is_latin1(const char *contentType, const char *head, size_t headLen);
+
+/* Decode one part of a page. latin1 converts bytes over 0x7F, first drops a
+ * UTF-8 byte order mark. Free() the result. */
+char *text_decode_chunk(const char *src, size_t len, int latin1, int first);
+
 /* Decode one &...; entity at s. Writes UTF-8 to out, sets the bytes used. */
 int text_entity(const char *s, size_t n, size_t *used, char *out, size_t outSize);
 

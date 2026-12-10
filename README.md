@@ -4,6 +4,23 @@ A small web browser for the Nintendo 3DS. It downloads pages over HTTP and
 HTTPS, then shows the text and the links. It is a text browser, in the style of
 Lynx, not a full web engine.
 
+On a New 3DS or a New 2DS XL the app asks for the fast CPU mode (804 MHz) when
+it starts. The .cia file also asks for it in its header, so the system can
+choose the fast mode at launch. On the older models both requests do nothing,
+and the app still runs at 268 MHz.
+
+## Screenshots
+
+Screens from the Azahar emulator.
+
+![The start page](docs/start-page.png)
+
+*The start page. Press START to type an address or some search words.*
+
+![A Wikipedia article](docs/wikipedia.png)
+
+*The English Wikipedia article about the United States (mobile site).*
+
 ## What it does
 
 * Opens any http or https address. Plain http works even when the
@@ -15,6 +32,10 @@ Lynx, not a full web engine.
 * Shows the page text, wrapped to the 3DS screen.
 * Reads UTF-8 pages and converts Latin-1 and Windows-1252 pages to UTF-8.
 * Collects the links and lets you walk through them and open them.
+* Lists `<video>` and `<audio>` files as `[video]` / `[audio]` links
+  (`[media]` for a bare `<source>` or `<embed>`).
+  Opening one saves it to `sdmc:/3ds/browser3ds/media/` (up to 200 MB).
+  Typing the address of a media file saves it the same way.
 * Collects GET search forms, so the site search works from the console.
 * Has a search box (words go to DuckDuckGo Lite).
 * Uses the search box of a page. Touch SEARCH, type the words, and the
@@ -32,7 +53,11 @@ and 128 MB of RAM. This browser therefore has hard limits:
 
 * It does not run JavaScript. Pages that build their text with JavaScript
   (YouTube, Gmail, X, most shops) show very little or nothing.
-* It shows no images, video, sound, CSS layout, cookies or logins.
+* It shows no images, CSS layout, cookies or logins.
+* It does not play video or sound. It saves a direct video or audio file
+  to the SD card instead of playing it. Pages that build their player
+  with JavaScript (YouTube, Twitch, most shops) show very little or
+  nothing.
 * Forms work only when they use GET (a plain address query) and hold a text
   field. Forms that use POST, forms with a password field, checkboxes and
   buttons are not used. The browser keeps one form per page. It prefers a
@@ -40,10 +65,12 @@ and 128 MB of RAM. This browser therefore has hard limits:
   (`q`, `search`), then the first form.
 * Old TLS only. The 3DS TLS library speaks TLS 1.2 at best, so a site that
   accepts only TLS 1.3 does not answer.
-* Long pages are cut at 768 KB, 4000 lines and 300 links. A link with an
-  address longer than 511 characters is shown as plain text, not as a link.
+* While a page downloads it goes to `sdmc:/3ds/browser3ds/page.html`, not
+  to the memory. The app then reads that file in parts. A page is cut only
+  at 24 MB, 40,000 lines or 4000 links. A link with an address longer than
+  511 characters is shown as plain text, not as a link.
 * A `#section` link works only when the page marks the section with an
-  `id` or a `name`. The browser keeps up to 300 sections, with names up to
+  `id` or a `name`. The browser keeps up to 4000 sections, with names up to
   95 characters. When a section link finds no target and the page was cut,
   the browser says so.
 * It is slow on heavy pages (several seconds).
@@ -69,7 +96,33 @@ documentation sites, blogs, forums, government and news text pages.
    * devkitPro MSYS2 shell: run `bash build.sh`.
 
    Both scripts set up the paths and run `make`. You get
-   `browser3ds.3dsx` in the same folder.
+   `browser3ds.3dsx` in the same folder. You also get `browser3ds.cia`
+   when `makerom` is on the PATH (see below).
+
+### The .cia file
+
+`browser3ds.cia` starts from the Home Menu like a game. It needs
+[makerom](https://github.com/3DSGuy/Project_CTR/releases): download the
+`makerom` zip for your system, and put `makerom` (or `makerom.exe`) in the
+same `tools/bin` folder as `3dsxtool`. If `make` cannot find makerom, it
+skips the .cia and still builds the .3dsx.
+
+The .cia does not give the browser a faster CPU than the .3dsx. On a New
+3DS both ask for the 804 MHz clock, and the .cia asks for it in its file
+header as well as at runtime. On an Old 3DS the clock stays at 268 MHz.
+The .cia changes how the app starts and what it can reach:
+
+* A tile on the Home Menu, with the icon, and no banner animation.
+* Full SD card access, given by the app permissions in
+  `resources/cia.rsf`.
+* Sleep mode and the usual app behaviour (Home button, close, and
+  so on), the same as a game.
+
+The .cia is not signed by Nintendo, so the console needs a signature
+patch to install it. Luma3DS does this; most homebrew setups already
+have it.
+
+The title ID is `000400000FF3D500`. Type `make cia` to build only the .cia.
 
 `build.cmd` uses `%DEVKITPRO%\msys2` when `DEVKITPRO` is set. Else it looks
 for a portable MSYS2 in `%LOCALAPPDATA%\Freebuff\3ds-sdk\msys64` (the one this
@@ -87,6 +140,19 @@ opens it with `sslcInit(0)`. If you remove that call, HTTPS pages still load,
 but the secure connection uses weak random data.
 
 ## Install on the console
+
+### The .cia file (recommended)
+
+1. Copy `browser3ds.cia` to the SD card, for example to `/3ds/`.
+2. Make the folder `sd:/config/ssl/` and copy `data/cacert.pem` into it as
+   `sd:/config/ssl/cacert.pem` (see below).
+3. Start FBI (or another title installer) and install `browser3ds.cia`.
+4. Open **Browser 3DS** from the Home Menu.
+
+The console needs a signature patch for this, because the file is not
+signed by Nintendo. Luma3DS gives it.
+
+### The .3dsx file
 
 1. Copy `browser3ds.3dsx` to the folder `/3ds/` on the SD card.
 2. Make the folder `sd:/config/ssl/` and copy `data/cacert.pem` into it as
@@ -106,18 +172,28 @@ maintained.
 
 To repeat the test:
 
-1. Start Azahar with the file: `azahar browser3ds.3dsx`
+1. Start Azahar with the .3dsx file: `azahar browser3ds.3dsx`
 2. The emulator SD card is the folder `user/sdmc/` next to `azahar.exe`.
    Put the certificate bundle in `user/sdmc/config/ssl/cacert.pem`.
 3. Azahar has no system font file, so it uses its own replacement font.
    Text shows, but digits and the hyphen look loose.
 
-Checked on 9 December 2026: the start page shows with its link list, the
-first link opens example.com over HTTPS, and the Wikipedia page loads
-(3959 lines, 300 links, its search box is found) and scrolls. A section
-link whose target is there jumps to it; a section link whose target is
-below the cut says that the page was cut. The keyboard, the touch screen
-and the form send were not tried, and nothing has been tried on a real 3DS.
+Checked on 10 December 2026 in the Azahar emulator:
+
+* `azahar -i browser3ds.cia` prints `Installed CIA successfully.` It
+  writes the title to the emulated SD card, in the folder
+  `title/00040000/0ff3d500`, with a content file of 647,680 bytes.
+* `ctrtool` reads the .cia as title `000400000FF3D500`, app memory 64 MB,
+  CPU speed 804 MHz for a New 3DS, and the L2 cache on.
+* Azahar only takes a .cia with `-i` (install). It does not start one.
+  The .cia itself has not been run in the emulator. The same code ran
+  from the .3dsx, and the .cia holds it in the same form.
+* The address keyboard with its Open and Cancel buttons, the touch buttons,
+  the page search box, a `#section` jump and back/forward all work.
+* A 3.2 MB Wikipedia page (United States) gives 9224 lines and 4000
+  links, with no cut. The file on the card is 3,269,965 bytes.
+* A `#section` address jumps to its line (line 1022 of 9224).
+* Nothing has been tried on a real 3DS.
 
 ## Controls
 
@@ -153,10 +229,15 @@ source/text.c/.h      UTF-8, HTML entities, Latin-1 to UTF-8
 source/url.c/.h       URL resolve, normalize, percent encoding
 source/net.c/.h       libcurl download, TLS check, SOC setup
 data/cacert.pem       root certificates, copy to the SD card
+resources/cia.rsf     app permissions for the .cia build
 ```
 
 `html.c` holds two stages, HTML to text and text to lines. `text.c` and
 `url.c` each hold one job.
+
+## License
+
+MIT. See `LICENSE`.
 
 ## Design notes
 

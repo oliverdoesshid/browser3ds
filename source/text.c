@@ -271,42 +271,41 @@ static int is_latin1(const char *cs)
 	       text_starts_ci(cs, "ansi");
 }
 
-char *text_to_utf8(const char *src, size_t len, const char *contentType)
+int text_page_is_latin1(const char *contentType, const char *head, size_t headLen)
 {
 	char cs[64];
+
+	cs[0] = 0;
+	if (contentType && charset_lookup(contentType, strlen(contentType), cs, sizeof(cs)))
+		return is_latin1(cs);
+	if (!head)
+		return 0;
+	if (headLen > 1024)
+		headLen = 1024;
+	return charset_lookup(head, headLen, cs, sizeof(cs)) && is_latin1(cs);
+}
+
+char *text_decode_chunk(const char *src, size_t len, int latin1, int first)
+{
 	char *out;
-	size_t i;
+	size_t i = 0;
 	size_t o = 0;
 
 	if (!src)
 		len = 0;
-	cs[0] = 0;
-
-	if (!contentType || !charset_lookup(contentType, strlen(contentType), cs, sizeof(cs))) {
-		size_t headLen = len < 1024 ? len : 1024;
-		char head[1025];
-
-		if (headLen > 0)
-			memcpy(head, src, headLen);
-		head[headLen] = 0;
-		if (!charset_lookup(head, headLen, cs, sizeof(cs)))
-			cs[0] = 0;
-	}
-
 	out = (char *)malloc(len * 2 + 1);
 	if (!out)
 		return NULL;
 
-	if (!cs[0] || !is_latin1(cs)) {
-		i = 0;
-		if (len >= 3 && memcmp(src, "\xEF\xBB\xBF", 3) == 0)
+	if (!latin1) {
+		if (first && len >= 3 && memcmp(src, "\xEF\xBB\xBF", 3) == 0)
 			i = 3; /* drop a UTF-8 byte order mark */
 		memcpy(out, src + i, len - i);
 		out[len - i] = 0;
 		return out;
 	}
 
-	for (i = 0; i < len; i++) {
+	for (; i < len; i++) {
 		unsigned char c = (unsigned char)src[i];
 		if (c < 0x80) {
 			out[o++] = (char)c;
@@ -322,4 +321,18 @@ char *text_to_utf8(const char *src, size_t len, const char *contentType)
 	}
 	out[o] = 0;
 	return out;
+}
+
+char *text_to_utf8(const char *src, size_t len, const char *contentType)
+{
+	char head[1025];
+	size_t headLen;
+
+	if (!src)
+		len = 0;
+	headLen = len < 1024 ? len : 1024;
+	if (headLen > 0)
+		memcpy(head, src, headLen);
+	head[headLen] = 0;
+	return text_decode_chunk(src, len, text_page_is_latin1(contentType, head, headLen), 1);
 }

@@ -180,6 +180,72 @@ int url_fragment(const char *url, char *out, size_t outSize)
 	return 1;
 }
 
+int url_is_media(const char *url)
+{
+	static const char *exts[] = {
+		"mp4", "m4v", "webm", "ogv", "ogg", "oga", "opus",
+		"mp3", "wav", "flac", "aac", "m4a",
+		"mov", "avi", "mkv", "3gp", "3g2", NULL
+	};
+	const char *end;
+	size_t n;
+	int i;
+
+	if (!url)
+		return 0;
+	end = url + strcspn(url, "?#");
+	n = (size_t)(end - url);
+	for (i = 0; exts[i]; i++) {
+		size_t k = strlen(exts[i]);
+		size_t j;
+
+		if (n < k + 2 || url[n - k - 1] != '.')
+			continue;
+		for (j = 0; j < k; j++) {
+			if (tolower((unsigned char)url[n - k + j]) != exts[i][j])
+				break;
+		}
+		if (j == k)
+			return 1;
+	}
+	return 0;
+}
+
+void url_media_filename(const char *url, char *out, size_t outSize)
+{
+	const char *end;
+	const char *start;
+	size_t o = 0;
+
+	if (!out || outSize == 0)
+		return;
+	out[0] = 0;
+	if (!url)
+		url = "";
+	end = url + strcspn(url, "?#");
+	start = end;
+	while (start > url && start[-1] != '/' && start[-1] != ':')
+		start--;
+	if (start == end) {
+		start = "download";
+		end = start + 8;
+	}
+	while (start < end && o + 1 < outSize) {
+		unsigned char ch = (unsigned char)*start++;
+		if (isalnum(ch) || ch == '-' || ch == '_' || ch == '.')
+			out[o++] = (char)ch;
+		else if (o > 0 && out[o - 1] != '_')
+			out[o++] = '_';
+	}
+	while (o > 0 && (out[o - 1] == '_' || out[o - 1] == '.'))
+		o--;
+	if (o == 0 && outSize > 5) {
+		memcpy(out, "file", 4);
+		o = 4;
+	}
+	out[o] = 0;
+}
+
 int url_resolve(const char *base, const char *href, char *out, size_t outSize)
 {
 	char tmp[1024];

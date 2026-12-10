@@ -119,6 +119,10 @@ typedef struct {
 	int formScore; /* score of the form already kept in the document */
 	char (*want)[HTML_NAME_MAX]; /* section names this page links to */
 	int wantCount;
+	int skip;      /* 0 none, 1 raw text element, 2 comment */
+	char skipName[12];
+	int latin1;    /* the page charset converts bytes over 0x7F */
+	int first;     /* the next part starts the file, so drop a BOM */
 } Ctx;
 
 static void emit_space(Ctx *c)
@@ -184,7 +188,7 @@ static void link_close(Ctx *c)
 	c->link = -1;
 }
 
-static void link_open(Ctx *c, const char *href)
+static void link_open(Ctx *c, const char *href, int media)
 {
 	char url[512];
 	HtmlLink *L;
@@ -198,6 +202,7 @@ static void link_open(Ctx *c, const char *href)
 	L = &c->doc->links[c->doc->linkCount];
 	memset(L, 0, sizeof(*L));
 	snprintf(L->url, sizeof(L->url), "%s", url);
+	L->media = media;
 	L->startLine = -1;
 	L->endLine = -1;
 	L->textStart = c->text.len;
@@ -642,6 +647,27 @@ static void strip_html(const char *h, size_t n, Ctx *c)
 		char *gt;
 		int closing;
 
+		/* A script, a style or a comment ran into the next part: keep
+		 * skipping until its end tag shows up. */
+		if (c->skip) {
+			const char *end_mark = (c->skip == 2) ? "-->" : NULL;
+			char close_tag[24];
+			char *p;
+
+			if (c->skip == 1)
+				snprintf(close_tag, sizeof(close_tag), "</%s", c->skipName);
+			p = end_mark ? text_find_ci(h + i, n - i, end_mark)
+				     : text_find_ci(h + i, n - i, close_tag);
+			if (p) {
+				char *end_gt = (char *)memchr(p, '>', n - (size_t)(p - h));
+				i = end_gt ? (size_t)(end_gt - h) + 1 : n;
+				c->skip = 0;
+			} else {
+				i = n;
+			}
+			continue;
+		}
+
 		if (h[i] != '<') {
 			if (h[i] == '&') {
 				char rep[16];
@@ -658,7 +684,13 @@ static void strip_html(const char *h, size_t n, Ctx *c)
 		}
 
 		if (n - i >= 4 && strncmp(h + i, "<!--", 4) == 0) {
-			i = text_skip_past(h, n, i + 4, "-->");
+			char *end = text_find_ci(h + i + 4, n - i - 4, "-->");
+			if (end)
+				i = (size_t)(end - h) + 3;
+			else {
+				c->skip = 2;
+				i = n;
+			}
 			continue;
 		}
 
@@ -685,8 +717,19 @@ static void strip_html(const char *h, size_t n, Ctx *c)
 
 		if (!closing && is_raw_tag(name)) {
 			char close_tag[24];
+			char *end;
+
 			snprintf(close_tag, sizeof(close_tag), "</%s", name);
-			i = text_skip_past(h, n, next, close_tag);
+			end = text_find_ci(h + next, n - next, close_tag);
+			if (end) {
+				char *end_gt = (char *)memchr(end, '>', n - (size_t)(end - h));
+				i = end_gt ? (size_t)(end_gt - h) + 1 : n;
+			} else {
+				/* the element runs into the next part */
+				snprintf(c->skipName, sizeof(c->skipName), "%s", name);
+				c->skip = 1;
+				i = n;
+			}
 			emit_break(c);
 			continue;
 		}
@@ -698,7 +741,10 @@ static void strip_html(const char *h, size_t n, Ctx *c)
 					capture_title(c, h + next, (size_t)(end - (h + next)));
 					i = text_skip_past(h, n, (size_t)(end - h), ">");
 				} else {
-					i = next;
+					/* the title runs into the next part */
+					snprintf(c->skipName, sizeof(c->skipName), "title");
+					c->skip = 1;
+					i = n;
 				}
 			} else {
 				i = next;
@@ -719,7 +765,29 @@ static void strip_html(const char *h, size_t n, Ctx *c)
 				else if (attr_get(h + attr_start, attr_len, "name", aname, sizeof(aname)))
 					add_anchor(c, aname);
 				if (attr_get(h + attr_start, attr_len, "href", href, sizeof(href)))
-					link_open(c, href);
+					link_open(c, href, 0);
+			}
+			i = next;
+			continue;
+		}
+
+		/* A video or audio file is a link too: opening it saves the file
+		 * to the SD card, because the browser can not play it. */
+		if (!closing && (strcmp(name, "video") == 0 || strcmp(name, "audio") == 0 ||
+			       strcmp(name, "source") == 0 || strcmp(name, "embed") == 0)) {
+			char src[512];
+
+			if (attr_get(h + attr_start, attr_len, "src", src, sizeof(src)) &&
+			    src[0] && !has_other_scheme(src)) {
+				link_open(c, src, 1);
+				emit_space(c);
+				if (strcmp(name, "audio") == 0)
+					emit_run(c, "[audio]", 7);
+				else if (strcmp(name, "video") == 0)
+					emit_run(c, "[video]", 7);
+				else
+					emit_run(c, "[media]", 7);
+				link_close(c);
 			}
 			i = next;
 			continue;
@@ -776,8 +844,8 @@ static void strip_html(const char *h, size_t n, Ctx *c)
 		i = next;
 	}
 
-	finish_form(c);
-	link_close(c);
+	/* No form or link is finished here: a part of the file may end in the
+	 * middle of one. ctx_finish() closes them after the last part. */
 }
 
 /* ------------------------------------------------------------------ */
@@ -1024,68 +1092,220 @@ static int layout_doc(HtmlDoc *doc)
 /* public                                                              */
 /* ------------------------------------------------------------------ */
 
+static int doc_begin(HtmlDoc *doc)
+{
+	memset(doc, 0, sizeof(*doc));
+	doc->links = (HtmlLink *)calloc(HTML_MAX_LINKS, sizeof(HtmlLink));
+	doc->anchors = (HtmlAnchor *)calloc(HTML_MAX_ANCHORS, sizeof(HtmlAnchor));
+	if (!doc->links || !doc->anchors) {
+		html_free(doc);
+		return -1;
+	}
+	return 0;
+}
+
+static void ctx_begin(Ctx *c, HtmlDoc *doc, const char *baseUrl)
+{
+	memset(c, 0, sizeof(*c));
+	c->doc = doc;
+	c->base = (baseUrl && baseUrl[0]) ? baseUrl : "about:blank";
+	c->link = -1;
+	c->first = 1;
+	c->want = (char (*)[HTML_NAME_MAX])calloc(HTML_MAX_ANCHORS, HTML_NAME_MAX);
+}
+
+static void ctx_scan(Ctx *c, const char *p, size_t n)
+{
+	char *u;
+
+	if (n == 0)
+		return;
+	u = text_decode_chunk(p, n, c->latin1, c->first);
+	c->first = 0;
+	if (!u)
+		return;
+	if (c->want)
+		collect_targets(u, strlen(u), c->base, c->want, &c->wantCount);
+	free(u);
+}
+
+static void ctx_strip(Ctx *c, const char *p, size_t n)
+{
+	char *u;
+
+	if (n == 0)
+		return;
+	u = text_decode_chunk(p, n, c->latin1, c->first);
+	c->first = 0;
+	if (!u)
+		return;
+	strip_html(u, strlen(u), c);
+	free(u);
+}
+
+static int ctx_finish(Ctx *c)
+{
+	HtmlDoc *doc = c->doc;
+
+	link_close(c);
+	finish_form(c);
+
+	if (c->wantCount >= HTML_MAX_ANCHORS)
+		doc->truncated = 1;
+	free(c->want);
+	c->want = NULL;
+
+	if (c->title.p && c->title.len)
+		doc->title = c->title.p;
+	else
+		free(c->title.p);
+
+	if (!c->text.p || c->text.len == 0)
+		buf_puts(&c->text, "(empty page)");
+	doc->plain = c->text.p;
+
+	return layout_doc(doc) == 0 ? 0 : -1;
+}
+
 int html_parse(const char *html, const char *baseUrl, HtmlDoc *doc)
 {
 	Ctx c;
-	char *h;
-	size_t inLen;
 
 	if (!doc)
 		return -1;
-	memset(doc, 0, sizeof(*doc));
-
-	doc->links = (HtmlLink *)calloc(HTML_MAX_LINKS, sizeof(HtmlLink));
-	if (!doc->links)
+	if (doc_begin(doc) != 0)
 		return -1;
-	doc->anchors = (HtmlAnchor *)calloc(HTML_MAX_ANCHORS, sizeof(HtmlAnchor));
-	if (!doc->anchors) {
-		free(doc->links);
-		doc->links = NULL;
-		return -1;
-	}
+	ctx_begin(&c, doc, baseUrl);
 
 	if (!html)
 		html = "";
-	inLen = strlen(html);
+	if (c.want)
+		collect_targets(html, strlen(html), c.base, c.want, &c.wantCount);
+	c.first = 0;
+	strip_html(html, strlen(html), &c);
 
-	h = (char *)malloc(inLen + 1);
-	if (!h)
-		return -1;
-	memcpy(h, html, inLen);
-	h[inLen] = 0;
+	return ctx_finish(&c);
+}
 
-	memset(&c, 0, sizeof(c));
-	c.doc = doc;
-	c.base = baseUrl ? baseUrl : "";
-	c.link = -1;
+/* ------------------------------------------------------------------ */
+/* pages on the SD card                                                */
+/* ------------------------------------------------------------------ */
 
-	c.want = (char (*)[HTML_NAME_MAX])calloc(HTML_MAX_ANCHORS, HTML_NAME_MAX);
-	if (c.want) {
-		collect_targets(h, inLen, c.base, c.want, &c.wantCount);
-		if (c.wantCount >= HTML_MAX_ANCHORS)
-			doc->truncated = 1;
+#define CHUNK_SIZE (64 * 1024)
+#define CARRY_MAX  (512 * 1024)
+
+typedef void (*ChunkFn)(Ctx *c, const char *p, size_t n);
+
+/* Index just after the last tag in the buffer that ends outside quotes. A part
+ * ends there, so no tag can be cut in two, even when an attribute value holds
+ * a '<', a '>' or an '&'. Returns 0 when the buffer has no such tag end. */
+static size_t last_tag_end(const char *buf, size_t n)
+{
+	size_t i, end = 0;
+	int in_tag = 0;
+	char quote = 0;
+
+	for (i = 0; i < n; i++) {
+		char c = buf[i];
+
+		if (!in_tag) {
+			if (c == '<')
+				in_tag = 1;
+			continue;
+		}
+		if (quote) {
+			if (c == quote)
+				quote = 0;
+		} else if (c == '"' || c == '\'') {
+			quote = c;
+		} else if (c == '>') {
+			in_tag = 0;
+			end = i + 1;
+		}
 	}
+	return end;
+}
 
-	strip_html(h, inLen, &c);
-	free(c.want);
-	free(h);
+/* Give the file to fn in parts that end before the next tag. */
+static int walk_file(FILE *f, Ctx *c, ChunkFn fn)
+{
+	char *buf = (char *)malloc(CHUNK_SIZE + CARRY_MAX + 1);
+	size_t keep = 0;
 
-	if (c.title.p && c.title.len) {
-		doc->title = c.title.p;
-	} else {
-		free(c.title.p);
-	}
-
-	if (!c.text.p)
-		buf_puts(&c.text, "(empty page)");
-	if (c.text.len == 0)
-		buf_puts(&c.text, "(empty page)");
-
-	doc->plain = c.text.p;
-
-	if (layout_doc(doc) != 0)
+	if (!buf)
 		return -1;
+	for (;;) {
+		size_t n = fread(buf + keep, 1, CHUNK_SIZE, f);
+		size_t all, cut;
+
+		if (n == 0)
+			break;
+		all = keep + n;
+		cut = last_tag_end(buf, all);
+		if (cut == 0) {
+			if (all <= CARRY_MAX) {
+				keep = all;
+				continue;
+			}
+			cut = all; /* a long run without a tag end: take it as text */
+		}
+		fn(c, buf, cut);
+		keep = all - cut;
+		if (keep)
+			memmove(buf, buf + cut, keep);
+	}
+	if (keep)
+		fn(c, buf, keep);
+	free(buf);
 	return 0;
+}
+
+int html_parse_file(const char *path, const char *baseUrl, const char *contentType,
+		    HtmlDoc *doc)
+{
+	FILE *f;
+	Ctx c;
+	char head[1025];
+	size_t hn;
+
+	if (!doc || !path)
+		return -1;
+	f = fopen(path, "rb");
+	if (!f)
+		return -1;
+	if (doc_begin(doc) != 0) {
+		fclose(f);
+		return -1;
+	}
+	ctx_begin(&c, doc, baseUrl);
+
+	hn = fread(head, 1, sizeof(head) - 1, f);
+	head[hn] = 0;
+	c.latin1 = text_page_is_latin1(contentType, head, hn);
+
+	rewind(f);
+	c.first = 1;
+	if (walk_file(f, &c, ctx_scan) != 0) {
+		fclose(f);
+		free(c.want);
+		free(c.text.p);
+		free(c.title.p);
+		html_free(doc);
+		return -1;
+	}
+	rewind(f);
+	c.first = 1;
+	if (walk_file(f, &c, ctx_strip) != 0) {
+		fclose(f);
+		free(c.want);
+		free(c.text.p);
+		free(c.title.p);
+		html_free(doc);
+		return -1;
+	}
+	fclose(f);
+
+	return ctx_finish(&c);
 }
 
 void html_free(HtmlDoc *doc)

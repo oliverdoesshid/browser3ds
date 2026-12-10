@@ -1,0 +1,229 @@
+BasicInfo:
+  Title                   : "Browser 3DS"
+  Logo                    : Homebrew
+
+TitleInfo:
+  Category                : Application
+  UniqueId                : 0xFF3D5
+  Version                 : 0
+
+AccessControlInfo:
+  CoreVersion             : 2
+  DescVersion             : 2
+  ReleaseKernelMajor      : "02"
+  ReleaseKernelMinor      : "33"
+  MemoryType              : Application
+  SystemMode              : 64MB
+  SystemModeExt           : Legacy
+  CpuSpeed                : 804MHz
+  EnableL2Cache           : true
+  IdealProcessor          : 0
+  AffinityMask            : 1
+  Priority                : 1
+  MaxCpu                  : 0x9E
+  HandleTableSize         : 0x200
+  ServiceAccessControl:
+   - APT:U
+   - cfg:u
+   - fs:USER
+   - gsp::Gpu
+   - hid:USER
+   - ndm:u
+   - ptm:sysm
+   - ptm:u
+   - soc:U
+   - ssl:C
+  SystemCallAccess:
+    svc0: 0
+    svc1: 1
+    svc2: 2
+    svc3: 3
+    svc4: 4
+    svc5: 5
+    svc6: 6
+    svc7: 7
+    svc8: 8
+    svc9: 9
+    svc10: 10
+    svc11: 11
+    svc12: 12
+    svc13: 13
+    svc14: 14
+    svc15: 15
+    svc16: 16
+    svc17: 17
+    svc18: 18
+    svc19: 19
+    svc20: 20
+    svc21: 21
+    svc22: 22
+    svc23: 23
+    svc24: 24
+    svc25: 25
+    svc26: 26
+    svc27: 27
+    svc28: 28
+    svc29: 29
+    svc30: 30
+    svc31: 31
+    svc32: 32
+    svc33: 33
+    svc34: 34
+    svc35: 35
+    svc36: 36
+    svc37: 37
+    svc38: 38
+    svc39: 39
+    svc40: 40
+    svc41: 41
+    svc42: 42
+    svc43: 43
+    svc44: 44
+    svc45: 45
+    svc46: 46
+    svc47: 47
+    svc48: 48
+    svc49: 49
+    svc50: 50
+    svc51: 51
+    svc52: 52
+    svc53: 53
+    svc54: 54
+    svc55: 55
+    svc56: 56
+    svc57: 57
+    svc58: 58
+    svc59: 59
+    svc60: 60
+    svc61: 61
+    svc62: 62
+    svc63: 63
+    svc64: 64
+    svc65: 65
+    svc66: 66
+    svc67: 67
+    svc68: 68
+    svc69: 69
+    svc70: 70
+    svc71: 71
+    svc72: 72
+    svc73: 73
+    svc74: 74
+    svc75: 75
+    svc76: 76
+    svc77: 77
+    svc78: 78
+    svc79: 79
+    svc80: 80
+    svc81: 81
+    svc82: 82
+    svc83: 83
+    svc84: 84
+    svc85: 85
+    svc86: 86
+    svc87: 87
+    svc88: 88
+    svc89: 89
+    svc90: 90
+    svc91: 91
+    svc92: 92
+    svc93: 93
+    svc94: 94
+    svc95: 95
+    svc96: 96
+    svc97: 97
+    svc98: 98
+    svc99: 99
+    svc100: 100
+    svc101: 101
+    svc102: 102
+    svc103: 103
+    svc104: 104
+    svc105: 105
+    svc106: 106
+    svc107: 107
+    svc108: 108
+    svc109: 109
+    svc110: 110
+    svc111: 111
+    svc112: 112
+    svc113: 113
+    svc114: 114
+    svc115: 115
+    svc116: 116
+    svc117: 117
+    svc118: 118
+    svc119: 119
+    svc120: 120
+    svc121: 121
+    svc122: 122
+    svc123: 123
+    svc124: 124
+    svc125: 125
+    svc126: 126
+    svc127: 127
+    svc128: 128
+    svc129: 129
+    svc130: 130
+    svc131: 131
+    svc132: 132
+    svc133: 133
+    svc134: 134
+    svc135: 135
+    svc136: 136
+    svc137: 137
+    svc138: 138
+    svc139: 139
+    svc140: 140
+    svc141: 141
+    svc142: 142
+    svc143: 143
+    svc144: 144
+    svc145: 145
+    svc146: 146
+    svc147: 147
+    svc148: 148
+    svc149: 149
+    svc150: 150
+    svc151: 151
+    svc152: 152
+    svc153: 153
+    svc154: 154
+    svc155: 155
+    svc156: 156
+    svc157: 157
+    svc158: 158
+    svc159: 159
+    svc160: 160
+    svc161: 161
+    svc162: 162
+    svc163: 163
+    svc164: 164
+    svc165: 165
+    svc166: 166
+    svc167: 167
+    svc168: 168
+    svc169: 169
+    svc170: 170
+    svc171: 171
+    svc172: 172
+    svc173: 173
+    svc174: 174
+    svc175: 175
+    svc176: 176
+    svc177: 177
+    svc178: 178
+    svc179: 179
+    svc180: 180
+    svc181: 181
+    svc182: 182
+    svc183: 183
+    svc184: 184
+  FileSystemAccess:
+   - DirectSdmc
+   - DirectSdmcWrite
+
+SystemControlInfo:
+  SaveDataSize: 0KB
+  RemasterVersion: 0
+  StackSize: 0x40000
