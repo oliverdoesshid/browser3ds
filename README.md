@@ -144,6 +144,15 @@ but the secure connection uses weak random data.
 
 ## Install on the console
 
+### With FBI and a QR code (v0.2.0)
+
+1. In FBI pick **Remote Install**, then **Scan QR Code**, and scan this
+   code. FBI downloads the .cia and installs it.
+
+   ![FBI QR code for v0.2.0](docs/fbi-qr.png)
+
+2. Then copy the certificate bundle as in step 2 of the next section.
+
 ### The .cia file (recommended)
 
 1. Copy `browser3ds.cia` to the SD card, for example to `/3ds/`.
