@@ -144,14 +144,20 @@ but the secure connection uses weak random data.
 
 ## Install on the console
 
-### With FBI and a QR code (v0.2.0)
+### With FBI and a QR code
 
 1. In FBI pick **Remote Install**, then **Scan QR Code**, and scan this
-   code. FBI downloads the .cia and installs it.
+   code. FBI downloads the newest .cia and installs it.
 
-   ![FBI QR code for v0.2.0](docs/fbi-qr.png)
+   ![FBI QR code](docs/fbi-qr.png)
 
-2. Then copy the certificate bundle as in step 2 of the next section.
+2. Copy the certificate bundle as in step 2 of the next section. Without
+   it every HTTPS site fails with a certificate error.
+
+To make a new release: commit the work, tag it (`git tag vX.Y.Z`), push
+the tag, attach the fresh `browser3ds.cia` with
+`gh release create`, and check that the QR code still scans (it points at
+the newest release, so it needs no change).
 
 ### The .cia file (recommended)
 
