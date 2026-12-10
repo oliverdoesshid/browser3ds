@@ -60,14 +60,28 @@ $(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh
 	3dsxtool $< $@ --smdh=$(TARGET).smdh
 	@echo built ... $(notdir $@)
 
-# A .cia installs on the console like a game. It needs makerom on the PATH:
-# https://github.com/3DSGuy/Project_CTR/releases (put makerom in the same
-# tools/bin folder as 3dsxtool). The cia is unsigned, so the console needs a
-# signature patch (Luma3DS) to install it.
-$(TARGET).cia: $(TARGET).elf $(TARGET).smdh resources/cia.rsf
+# Banner art for the Home Menu tile. It needs bannertool on the PATH:
+# https://github.com/diasurgical/bannertool/releases (put bannertool.exe in
+# the same tools/bin folder as makerom). Without bannertool the .cia builds
+# with no banner. The cia is unsigned, so the console needs a signature
+# patch (Luma3DS) to install it.
+BANNERTOOL := $(shell command -v bannertool 2>/dev/null)
+BANNERBNR := $(BUILD)/banner.bnr
+BANNERDEP :=
+BANNERFLAG :=
+ifdef BANNERTOOL
+BANNERDEP := $(BANNERBNR)
+BANNERFLAG := -banner $(BANNERBNR)
+$(BANNERBNR): resources/banner.png resources/banner.wav | $(BUILD)
+	@echo $(notdir $@)
+	@bannertool makebanner -i resources/banner.png -a resources/banner.wav -o $@
+endif
+
+$(TARGET).cia: $(TARGET).elf $(TARGET).smdh resources/cia.rsf $(BANNERDEP)
 	@if command -v makerom >/dev/null 2>&1; then \
+		if [ -z "$(BANNERTOOL)" ]; then echo "bannertool not found: no banner in $(notdir $@)"; fi; \
 		makerom -f cia -o $@ -rsf resources/cia.rsf -target t -exefslogo \
-			-elf $(TARGET).elf -icon $(TARGET).smdh && echo built ... $(notdir $@); \
+			-elf $(TARGET).elf -icon $(TARGET).smdh $(BANNERFLAG) && echo built ... $(notdir $@); \
 	else \
 		echo "makerom not found: skipped $(notdir $@) (see README)"; \
 	fi

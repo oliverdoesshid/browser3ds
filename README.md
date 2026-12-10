@@ -104,7 +104,8 @@ documentation sites, blogs, forums, government and news text pages.
 
 ### The .cia file
 
-`browser3ds.cia` starts from the Home Menu like a game. It needs
+`browser3ds.cia` starts from the Home Menu like a game. It shows a banner
+with the Browser 3DS art while the tile is picked. It needs
 [makerom](https://github.com/3DSGuy/Project_CTR/releases): download the
 `makerom` zip for your system, and put `makerom` (or `makerom.exe`) in the
 same `tools/bin` folder as `3dsxtool`. If `make` cannot find makerom, it
@@ -113,9 +114,15 @@ skips the .cia and still builds the .3dsx.
 The .cia does not give the browser a faster CPU than the .3dsx. On a New
 3DS both ask for the 804 MHz clock, and the .cia asks for it in its file
 header as well as at runtime. On an Old 3DS the clock stays at 268 MHz.
+The banner art in `resources/banner.png` (with the silent tune in
+`resources/banner.wav`) is packed into the .cia with
+[bannertool](https://github.com/diasurgical/bannertool/releases): put
+`bannertool.exe` next to `makerom`. Without it the .cia still builds, but
+with no banner.
 The .cia changes how the app starts and what it can reach:
 
-* A tile on the Home Menu, with the icon, and no banner animation.
+* A tile on the Home Menu, with the icon and the banner art (a still
+  image, no animation).
 * Full SD card access, given by the app permissions in
   `resources/cia.rsf`.
 * Sleep mode and the usual app behaviour (Home button, close, and
@@ -156,7 +163,8 @@ but the secure connection uses weak random data.
 
 To make a new release: commit the work, tag it (`git tag vX.Y.Z`), push
 the tag, attach the fresh `browser3ds.cia` with
-`gh release create`, and check that the QR code still scans (it points at
+`gh release create` (bannertool must be installed so the .cia has its
+banner), and check that the QR code still scans (it points at
 the newest release, so it needs no change).
 
 ### The .cia file (recommended)
@@ -249,6 +257,8 @@ source/url.c/.h       URL resolve, normalize, percent encoding
 source/net.c/.h       libcurl download, TLS check, SOC setup
 data/cacert.pem       root certificates, copy to the SD card
 resources/cia.rsf     app permissions for the .cia build
+resources/banner.png  Home Menu banner art (256x128)
+resources/banner.wav  silent banner tune (the menu plays one when picked)
 ```
 
 `html.c` holds two stages, HTML to text and text to lines. `text.c` and
