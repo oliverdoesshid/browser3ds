@@ -9,7 +9,6 @@ Lynx, not a full web engine.
 ![version](https://img.shields.io/badge/version-0.3.0-2b6cb0)
 ![platform](https://img.shields.io/badge/platform-New%203DS%20%7C%20New%202DS%20XL-2b6cb0)
 ![license](https://img.shields.io/badge/license-MIT-2b6cb0)
-![build](https://img.shields.io/badge/build%20warnings-0-2f855a)
 
 **This build is for the New 3DS and the New 2DS XL only.** The .cia file asks
 the system for the New-model memory mode (124 MB of app memory), the 804 MHz
@@ -25,9 +24,9 @@ Screens from the Azahar emulator, top screen only (400 x 240).
 | | |
 |---|---|
 | ![The start page](docs/start-page.png) | ![A page with a picture and a coloured box](docs/pictures.png) |
-| The start page. Press START to type an address or some search words. | A page with a picture and CSS boxes. IMAGES loads the rest. |
+| The start page. Press START to type an address or some search words. | A page with a picture and a CSS box. |
 | ![A Wikipedia page](docs/wikipedia.png) | ![The settings page](docs/settings.png) |
-| A Wikipedia page on the English site. Links are underlined. | Settings: start page, search engine, theme, readers, cache. |
+| A Wikipedia page on the English site. Links are underlined. | Settings: start page, search engine and theme. |
 
 The bottom screen is the button panel: BACK, NEXT and RELOAD, the address
 box (ADDR), SEARCH, FIND, IMAGES, FEED, LITE, CLOUD, READER, SECTIONS,
@@ -59,7 +58,7 @@ B buttons pick and leave. See [Controls](#controls) for the full list.
   works. A web picture is fitted into 256 x 256 pixels, a YouTube
   thumbnail into 128 x 128, and every texture is RGB565 (2 bytes a
   pixel), so a texture is 128 KiB or 32 KiB. When linear RAM falls
-  below 4 MB, the texture used longest ago goes back first.
+  below 4.25 MiB, the texture used longest ago goes back first.
   Touch IMAGES to load the rest of the page at once. Touch a picture
   link, or the picture name, to see the whole picture on the screen.
   Lazy pages that keep the address in `data-src` or `srcset` work the
@@ -298,8 +297,9 @@ This part is important, so it is plain: **no browser that you write from
 scratch on the 3DS can show every website.** The 3DS has a 268 MHz ARM11 CPU
 and 128 MB of RAM. This browser therefore has hard limits:
 
-* No full CSS. There are no colours, boxes, margins, floats or columns:
-  the text keeps one column. A page that puts its layout in CSS keeps
+* No full CSS. Simple boxes with a colour, a border, padding, a margin
+  and a width are drawn, but there are no floats and no columns: the
+  text keeps one column. A page that puts its layout in floats keeps
   its plain text order.
 * No full JavaScript. Most pages depend on a script engine, and many
   run no text at all when the engine is missing. A page that needs
@@ -331,9 +331,9 @@ and 128 MB of RAM. This browser therefore has hard limits:
 * A page keeps at most 750,000 lines, 20,000 links, 8,000 section
   targets and 128 picture places. A page that goes past one of these
   numbers shows "Page cut: the page is too big for this browser." The
-  picture memory holds 32 pictures at a time (see the picture part), and
-  the texture used longest ago goes back when linear RAM falls below 4
-  MB. The limits are in `source/html.h`, `source/net.h`, `source/img.h`
+  picture memory holds 48 pictures at a time (see the picture part), and
+  the texture used longest ago goes back when linear RAM falls below
+  4.25 MiB. The limits are in `source/html.h`, `source/net.h`, `source/img.h`
   and `source/main.c`.
 * The biggest page needs about 60 MB of RAM for its text and its line,
   link and picture lists, so it fits the 124 MB mode of the .cia and is
@@ -579,7 +579,7 @@ undefined instruction on a Wikipedia picture load, with the program
 counter at zero. The build without `-flto` ran the same load, the same
 pictures and the same exit without an exception. The build of 11
 December 2026 gives a 1,403,172 byte `.3dsx` and a 1,109,440 byte `.cia`
-with a 1,080,832 byte content file, with no compiler warning.
+with a 1,079,808 byte content file, with no compiler warning.
 
 ### The .cia file
 
@@ -1001,18 +1001,21 @@ Checked on 11 December 2026 in the Azahar emulator:
 
 * `azahar -i browser3ds.cia` prints `Installed CIA successfully.` It
   writes the title to the emulated SD card, in the folder
-  `title/00040000/0ff3d500`, with a content file of 1,080,832 bytes. The
+  `title/00040000/0ff3d500`, with a content file of 1,079,808 bytes. The
   whole .cia file is 1,109,440 bytes.
 * `ctrtool` reads the .cia as title `000400000FF3D500`, app memory 64 MB,
   CPU speed 804 MHz for a New 3DS, and the L2 cache on.
 * Azahar only takes a .cia with `-i` (install). It does not start one.
   The .cia itself has not been run in the emulator. The same code ran
   from the .3dsx, and the .cia holds it in the same form.
-* The address keyboard with its Open and Cancel buttons, the touch buttons,
-  the page search box, a `#section` jump and back/forward all work.
+* In an earlier run the address keyboard with its Open and Cancel
+  buttons, the touch buttons, the page search box, a `#section` jump and
+  back and forward all worked. The run of 11 December could not open the
+  keyboard; see the note at the end of this list.
 * The software keyboard is a system applet. Before it opens, a running
   job is stopped and let go (up to 1 s of wait), and the sound is
-  paused; after it both go back to work. An OK with no words gives
+  paused. The sound starts again when the keyboard closes; the job does
+  not. An OK with no words gives
   "Type an address or search words.", "Type search words." or "Type
   words to search on YouTube." at once, so an empty search never sends
   a request.

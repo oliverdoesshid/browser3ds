@@ -1,0 +1,21 @@
+{
+  "name": "browser3ds-reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A small reader proxy for browser3ds: clean HTML and small JPEGs.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.5"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.34.0"
+  }
+}
