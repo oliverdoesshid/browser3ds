@@ -5,6 +5,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "text.h"
@@ -244,6 +245,49 @@ void url_media_filename(const char *url, char *out, size_t outSize)
 		o = 4;
 	}
 	out[o] = 0;
+}
+
+/* Percent-encode a URL so it can ride inside an about: link. */
+void url_encode_component(const char *s, char *out, size_t outSize)
+{
+	static const char hex[] = "0123456789ABCDEF";
+	size_t o = 0;
+
+	if (!out || outSize == 0)
+		return;
+	out[0] = 0;
+	for (; s && *s && o + 4 < outSize; s++) {
+		unsigned char c = (unsigned char)*s;
+		if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
+			out[o++] = (char)c;
+		else {
+			out[o++] = '%';
+			out[o++] = hex[(c >> 4) & 0xF];
+			out[o++] = hex[c & 0xF];
+		}
+	}
+	out[o] = 0;
+}
+
+int url_decode_component(const char *s, char *out, size_t outSize)
+{
+	size_t o = 0;
+
+	if (!out || outSize == 0)
+		return 0;
+	out[0] = 0;
+	while (s && *s && o + 1 < outSize) {
+		if (*s == '%' && isxdigit((unsigned char)s[1]) &&
+		    isxdigit((unsigned char)s[2])) {
+			char hx[3] = { s[1], s[2], 0 };
+			out[o++] = (char)strtol(hx, NULL, 16);
+			s += 3;
+		} else {
+			out[o++] = *s++;
+		}
+	}
+	out[o] = 0;
+	return o > 0;
 }
 
 int url_resolve(const char *base, const char *href, char *out, size_t outSize)

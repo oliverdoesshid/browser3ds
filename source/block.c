@@ -70,37 +70,65 @@ static const char *tracking_tags[] = {
 int block_load(const char *path, int *mode)
 {
 	FILE *f;
-	char line[32];
+	char line[256];
+	int found = -1;
 
 	if (!path || !mode)
 		return -1;
 	f = fopen(path, "r");
 	if (!f)
 		return -1;
-	if (!fgets(line, sizeof(line), f)) {
-		fclose(f);
-		return -1;
+	while (fgets(line, sizeof(line), f)) {
+		if (strncmp(line, "adblock=", 8) == 0 && line[8] >= '0' &&
+		    line[8] <= '2') {
+			found = line[8] - '0';
+			break;
+		}
 	}
 	fclose(f);
-	if (strncmp(line, "adblock=", 8) != 0)
+	if (found < 0)
 		return -1;
-	if (line[8] < '0' || line[8] > '2')
-		return -1;
-	*mode = line[8] - '0';
+	*mode = found;
 	return 0;
 }
 
 int block_save(const char *path, int mode)
 {
-	FILE *f;
+	char tmp[160];
+	FILE *in;
+	FILE *out;
+	char line[512];
+	int ok = 1;
 
 	if (!path || mode < BLOCK_OFF || mode > BLOCK_COMPLETE)
 		return -1;
-	f = fopen(path, "w");
-	if (!f)
+	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+	out = fopen(tmp, "w");
+	if (!out)
 		return -1;
-	fprintf(f, "adblock=%d\n", mode);
-	fclose(f);
+	in = fopen(path, "r");
+	if (in) {
+		while (fgets(line, sizeof(line), in)) {
+			if (strncmp(line, "adblock=", 8) == 0)
+				continue;
+			if (fputs(line, out) == EOF)
+				ok = 0;
+		}
+		fclose(in);
+	}
+	if (fprintf(out, "adblock=%d\n", mode) < 0)
+		ok = 0;
+	if (fclose(out) != 0)
+		ok = 0;
+	if (!ok) {
+		remove(tmp);
+		return -1;
+	}
+	remove(path);
+	if (rename(tmp, path) != 0) {
+		remove(tmp);
+		return -1;
+	}
 	return 0;
 }
 

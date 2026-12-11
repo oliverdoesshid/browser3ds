@@ -25,4 +25,11 @@ int url_is_media(const char *url);
  * with unsafe characters as '_'. Falls back to "download" or "file". */
 void url_media_filename(const char *url, char *out, size_t outSize);
 
+/* Percent-encode a string so it can ride inside an about: link query.
+ * Letters, digits and - _ . ~ stay, all else becomes %XX. */
+void url_encode_component(const char *s, char *out, size_t outSize);
+
+/* Undo url_encode_component. Returns 0 when nothing was written. */
+int url_decode_component(const char *s, char *out, size_t outSize);
+
 #endif

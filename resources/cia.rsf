@@ -14,7 +14,7 @@ AccessControlInfo:
   ReleaseKernelMinor      : "33"
   MemoryType              : Application
   SystemMode              : 64MB
-  SystemModeExt           : Legacy
+  SystemModeExt           : 124MB
   CpuSpeed                : 804MHz
   EnableL2Cache           : true
   IdealProcessor          : 0

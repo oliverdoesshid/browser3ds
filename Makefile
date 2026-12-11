@@ -20,7 +20,7 @@ APP_TITLE       := Browser 3DS
 APP_DESCRIPTION := Small text web browser
 APP_AUTHOR      := oliverdoesshid
 
-ARCH    := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+ARCH    := -march=armv6k -mtune=mpcore -mfpu=vfp -mfloat-abi=hard -mtp=soft
 
 LIBS    := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lcitro2d -lcitro3d -lctru -lm
 LIBDIRS := $(CTRULIB) $(PORTLIBS)
@@ -28,9 +28,10 @@ LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 INCLUDEPATHS := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
                 $(foreach dir,$(LIBDIRS),-I$(dir)/include)
 
-CFLAGS  := -g -Wall -O2 -mword-relocations -fno-strict-aliasing \
-           -ffunction-sections $(ARCH) $(INCLUDEPATHS) -D__3DS__
-LDFLAGS := -specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(TARGET).map
+CFLAGS  := -g -Wall -O3 -mword-relocations -fno-strict-aliasing \
+           -ffunction-sections -fdata-sections $(ARCH) $(INCLUDEPATHS) -D__3DS__
+LDFLAGS := -specs=3dsx.specs -g $(ARCH) -Wl,--gc-sections \
+           -Wl,-Map,$(TARGET).map
 
 SRC := $(wildcard $(SOURCES)/*.c)
 OBJ := $(patsubst $(SOURCES)/%.c,$(BUILD)/%.o,$(SRC))

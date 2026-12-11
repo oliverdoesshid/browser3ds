@@ -17,7 +17,13 @@ if [ ! -f "$DEVKITARM/3ds_rules" ]; then
 	exit 1
 fi
 
+# A .cia from an earlier build must not pass for this build: when makerom
+# is missing, make skips the .cia and says so.
+rm -f browser3ds.cia
 make -j4
+# The folder keeps only what a user needs: the .3dsx and the .cia. The
+# linker files and the icon data come back on the next build.
+rm -f browser3ds.elf browser3ds.map browser3ds.smdh ./*.tmp
 if [ -f browser3ds.cia ]; then
 echo "Done: $(pwd)/browser3ds.cia"
 else

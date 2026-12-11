@@ -72,10 +72,30 @@ int text_starts_ci(const char *s, const char *prefix)
 char *text_find_ci(const char *hay, size_t hlen, const char *needle)
 {
 	size_t nl = strlen(needle);
-	size_t i;
+	size_t i = 0;
 
 	if (nl == 0 || hlen < nl)
 		return NULL;
+	/* A needle that holds no letter ("</script", "-->") matches in one
+	 * case, so memchr finds each start at once. That skips a long script
+	 * or style body in a few searches, not a byte at a time. */
+	if (!isalpha((unsigned char)needle[0])) {
+		while (i + nl <= hlen) {
+			const char *p = (const char *)memchr(hay + i, needle[0],
+							    hlen - i - nl + 1);
+			size_t k = 1;
+
+			if (!p)
+				return NULL;
+			while (k < nl && tolower((unsigned char)p[k]) ==
+			       tolower((unsigned char)needle[k]))
+				k++;
+			if (k == nl)
+				return (char *)p;
+			i = (size_t)(p - hay) + 1;
+		}
+		return NULL;
+	}
 	for (i = 0; i + nl <= hlen; i++) {
 		size_t k = 0;
 		while (k < nl && tolower((unsigned char)hay[i + k]) == tolower((unsigned char)needle[k]))
@@ -122,6 +142,10 @@ static const Entity kEntities[] = {
 	{ "uacute", "\xC3\xBA" }, { "ntilde", "\xC3\xB1" }, { "ccedil", "\xC3\xA7" },
 	{ "uuml", "\xC3\xBC" }, { "ouml", "\xC3\xB6" }, { "auml", "\xC3\xA4" },
 	{ "szlig", "\xC3\x9F" },
+	{ "ucirc", "\xC3\xBB" }, { "ocirc", "\xC3\xB4" }, { "acirc", "\xC3\xA2" },
+	{ "ecirc", "\xC3\xAA" }, { "icirc", "\xC3\xAE" }, { "ugrave", "\xC3\xB9" },
+	{ "ograve", "\xC3\xB2" }, { "igrave", "\xC3\xAC" }, { "yacute", "\xC3\xBD" },
+	{ "oelig", "\xC5\x93" },
 	{ NULL, NULL }
 };
 
